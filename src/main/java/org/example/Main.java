@@ -15,12 +15,15 @@ public class Main extends Application {
     @Override
     public void start(Stage primaryStage) {
         AppContext.get().schema().initialize();
-        Scene scene = new Scene(new LoginPage(primaryStage), 1100, 720);
+
+        Scene scene = new Scene(new LoginPage(primaryStage), 900, 600);
         String css = Theme.stylesheet();
-        if (css != null) scene.getStylesheets().add(css);
-        primaryStage.setTitle("Clinic Portal");
-        primaryStage.setMinWidth(960);
-        primaryStage.setMinHeight(640);
+        if (css != null) {
+            scene.getStylesheets().add(css);
+        }
+        primaryStage.setTitle("Clinic Appointment Booking System");
+        primaryStage.setMinWidth(800);
+        primaryStage.setMinHeight(550);
         primaryStage.setScene(scene);
         primaryStage.show();
     }

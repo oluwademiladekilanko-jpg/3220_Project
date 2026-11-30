@@ -9,7 +9,9 @@ import org.example.backend.persistence.AvailabilityRepository;
 import org.example.backend.persistence.UserRepository;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,7 +41,7 @@ public class AppointmentService {
 
     /** Fails if the slot is in the past, not offered, or already taken. */
     public boolean book(int patientId, int doctorId, LocalDateTime slot) {
-        if (!slot.isAfter(now())) return false;
+        if (!SlotRules.isValid(slot) || !slot.isAfter(now())) return false;
         return appointments.insertIfSlotFree(patientId, doctorId, slot, DEFAULT_LOCATION);
     }
 
@@ -56,6 +58,10 @@ public class AppointmentService {
 
     public List<Appointment> appointmentsForPatient(int patientId) {
         return appointments.findByPatient(patientId);
+    }
+
+    public List<Appointment> appointmentsForDoctor(int doctorId) {
+        return appointments.findByDoctor(doctorId);
     }
 
     public List<Appointment> allAppointments() {
@@ -81,8 +87,23 @@ public class AppointmentService {
     /** Receptionist-only. Returns false when the actor is not allowed. */
     public boolean addSlot(SessionContext actor, int doctorId, LocalDateTime slot) {
         if (actor == null || !actor.hasRole(Role.RECEPTIONIST)) return false;
+        if (!SlotRules.isValid(slot)) return false;
         availability.addSlot(doctorId, slot);
         return true;
+    }
+
+    /** Receptionist-only. Offers every future 30-minute slot of one working day; returns how many were offered (-1 if not allowed). */
+    public int addDay(SessionContext actor, int doctorId, LocalDate day) {
+        if (actor == null || !actor.hasRole(Role.RECEPTIONIST)) return -1;
+        int offered = 0;
+        for (LocalTime t : SlotRules.dayStartTimes()) {
+            LocalDateTime slot = LocalDateTime.of(day, t);
+            if (SlotRules.isValid(slot) && slot.isAfter(now())) {
+                availability.addSlot(doctorId, slot);
+                offered++;
+            }
+        }
+        return offered;
     }
 
     /** Receptionist-only. Returns false when the actor is not allowed. */

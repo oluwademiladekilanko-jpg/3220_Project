@@ -18,6 +18,8 @@ public interface UserRepository {
     void updatePassword(Role role, int userId, String newHash);
 
     List<Patient> findAllPatients();
+    Optional<Patient> findPatientById(int patientId);
+    boolean updatePatientProfile(int patientId, String name, long phone, String illness, String symptoms);
 
     /** A null or empty field returns every doctor. */
     List<Doctor> findDoctors(String field);

@@ -48,3 +48,4 @@ build/
 .gradle/
 .idea/
 *.sqlite
+*.db
