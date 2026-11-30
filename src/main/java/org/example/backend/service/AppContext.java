@@ -19,7 +19,7 @@ import java.util.Map;
 
 /** Composition root: the ONE place where concrete classes are chosen and wired together (dependency injection by hand). */
 public final class AppContext {
-    public static final String DEFAULT_URL = "jdbc:sqlite:./identifier.sqlite";
+    public static final String DEFAULT_URL = "jdbc:sqlite:clinic.db";
 
     private static AppContext instance;
 
@@ -29,6 +29,7 @@ public final class AppContext {
     private final AuthService auth;
     private final SignupService signup;
     private final AppointmentService appointments;
+    private final ProfileService profile;
 
     private AppContext(String url) {
         connections = new SQLiteConnectionProvider(url);
@@ -44,6 +45,7 @@ public final class AppContext {
 
         auth = new AuthService(users, hasher);
         signup = new SignupService(users, hasher);
+        profile = new ProfileService(users);
         appointments = new AppointmentService(appointmentRepo, availabilityRepo, users, policies, Clock.systemDefaultZone());
     }
 
@@ -60,4 +62,5 @@ public final class AppContext {
     public AuthService auth() { return auth; }
     public SignupService signup() { return signup; }
     public AppointmentService appointments() { return appointments; }
+    public ProfileService profile() { return profile; }
 }

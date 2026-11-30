@@ -107,6 +107,36 @@ public class SQLiteUserRepository implements UserRepository {
     }
 
     @Override
+    public Optional<Patient> findPatientById(int patientId) {
+        String sql = "SELECT * FROM patient WHERE id = ?";
+        try (Connection con = connections.getConnection(); PreparedStatement stmt = con.prepareStatement(sql)) {
+            stmt.setInt(1, patientId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? Optional.of(RowMapper.patient(rs, "")) : Optional.<Patient>empty();
+            }
+        } catch (SQLException e) {
+            System.err.println("findPatientById failed: " + e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public boolean updatePatientProfile(int patientId, String name, long phone, String illness, String symptoms) {
+        String sql = "UPDATE patient SET name = ?, phone = ?, illness = ?, symptoms = ? WHERE id = ?";
+        try (Connection con = connections.getConnection(); PreparedStatement stmt = con.prepareStatement(sql)) {
+            stmt.setString(1, name);
+            stmt.setLong(2, phone);
+            stmt.setString(3, illness);
+            stmt.setString(4, symptoms);
+            stmt.setInt(5, patientId);
+            return stmt.executeUpdate() == 1;
+        } catch (SQLException e) {
+            System.err.println("updatePatientProfile failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    @Override
     public List<Doctor> findDoctors(String field) {
         List<Doctor> doctors = new ArrayList<>();
         boolean filtered = field != null && !field.isEmpty();

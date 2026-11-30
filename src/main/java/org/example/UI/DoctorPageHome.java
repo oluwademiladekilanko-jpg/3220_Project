@@ -1,11 +1,20 @@
 package org.example.UI;
 
-import javafx.geometry.Pos;
-import javafx.scene.Node;
+import javafx.application.Platform;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import org.example.Objects.Appointment;
+import org.example.Objects.Patient;
 import org.example.Objects.TimeSlot;
 import org.example.Objects.UIObjects.GlobalPageStandard;
 import org.example.Objects.UIObjects.Theme;
@@ -13,98 +22,193 @@ import org.example.backend.Session;
 import org.example.backend.service.AppContext;
 import org.example.backend.service.AppointmentService;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Arrays;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.util.List;
 
-/** Doctor workspace: today at a glance, the schedule of booked patients, and their own availability (read-only). */
+/** Doctor home page with 2 tabs: My Schedule (daily / weekly) and My Availability. */
 public class DoctorPageHome extends GlobalPageStandard {
-    private final AppointmentService service = AppContext.get().appointments();
-    private final int doctorId = Session.id;
+    private AppointmentService service = AppContext.get().appointments();
+    private int doctorId = Session.id;
+
+    private ComboBox<String> viewBox = new ComboBox<>();
+    private TableView<Appointment> scheduleTable = new TableView<>();
+    private Label scheduleMessage = new Label();
+    private TableView<TimeSlot> slotTable = new TableView<>();
 
     public DoctorPageHome(Stage stage) {
         super(stage, "doctor");
-        addNav("Today", this::today);
-        addNav("Schedule", this::schedule);
-        addNav("My availability", this::availability);
-        openNav(0);
+
+        Tab scheduleTab = addTab("My Schedule", makeScheduleTab());
+        Tab availabilityTab = addTab("My Availability", makeAvailabilityTab());
+
+        scheduleTab.setOnSelectionChanged(e -> {
+            if (scheduleTab.isSelected()) loadSchedule();
+        });
+        availabilityTab.setOnSelectionChanged(e -> {
+            if (availabilityTab.isSelected()) loadAvailability();
+        });
+
+        loadSchedule();
     }
 
-    private VBox head(String title, String subtitle) {
-        return new VBox(4, Theme.title(title), Theme.subtitle(subtitle));
+    // ===================== My Schedule =====================
+
+    private VBox makeScheduleTab() {
+        viewBox.getItems().addAll("Today", "This week", "All appointments");
+        viewBox.setValue("Today");
+        viewBox.setOnAction(e -> loadSchedule());
+
+        TableColumn<Appointment, String> dateCol = new TableColumn<>("Date / Time");
+        dateCol.setCellValueFactory(cell -> new SimpleStringProperty(Theme.format(cell.getValue().getDate())));
+        dateCol.setPrefWidth(150);
+
+        TableColumn<Appointment, String> patientCol = new TableColumn<>("Patient");
+        patientCol.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().getPatient().getName()));
+        patientCol.setPrefWidth(170);
+
+        TableColumn<Appointment, String> reasonCol = new TableColumn<>("Reason for visit");
+        reasonCol.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().getPatient().getIllness()));
+        reasonCol.setPrefWidth(200);
+
+        TableColumn<Appointment, String> locationCol = new TableColumn<>("Location");
+        locationCol.setCellValueFactory(new PropertyValueFactory<>("location"));
+        locationCol.setPrefWidth(100);
+
+        TableColumn<Appointment, String> statusCol = new TableColumn<>("Status");
+        statusCol.setCellValueFactory(cell -> new SimpleStringProperty(getStatus(cell.getValue())));
+        statusCol.setPrefWidth(100);
+
+        scheduleTable.getColumns().add(dateCol);
+        scheduleTable.getColumns().add(patientCol);
+        scheduleTable.getColumns().add(reasonCol);
+        scheduleTable.getColumns().add(locationCol);
+        scheduleTable.getColumns().add(statusCol);
+        scheduleTable.setPlaceholder(new Label("No appointments for this period."));
+        VBox.setVgrow(scheduleTable, Priority.ALWAYS);
+
+        Button detailsButton = new Button("View Patient Details");
+        Button refreshButton = new Button("Refresh");
+        detailsButton.setOnAction(e -> showDetails());
+        refreshButton.setOnAction(e -> loadSchedule());
+
+        HBox viewRow = new HBox(10);
+        viewRow.getChildren().addAll(new Label("Show:"), viewBox);
+
+        HBox buttons = new HBox(10);
+        buttons.getChildren().addAll(detailsButton, refreshButton);
+
+        VBox box = makeTabBox();
+        box.getChildren().addAll(viewRow, scheduleTable, buttons, scheduleMessage);
+        return box;
     }
 
-    private List<Appointment> mine() {
-        List<Appointment> result = new ArrayList<>();
-        for (Appointment a : service.allAppointments()) {
-            if (a.getDoctor().getId() == doctorId) result.add(a);
+    private String getStatus(Appointment a) {
+        if (a.getDate().isAfter(service.now())) {
+            return "Upcoming";
         }
-        return result;
+        return "Past";
     }
 
-    private Node today() {
-        LocalDateTime now = service.now();
-        int todayCount = 0;
-        int upcoming = 0;
-        for (Appointment a : mine()) {
-            if (a.getDate().toLocalDate().equals(now.toLocalDate())) todayCount++;
-            if (a.getDate().isAfter(now)) upcoming++;
-        }
-        int open = service.openSlots(doctorId).size();
+    private void loadSchedule() {
+        String view = viewBox.getValue();
 
-        HBox stats = new HBox(16,
-                Theme.statCard("Today", String.valueOf(todayCount), todayCount == 1 ? "appointment" : "appointments"),
-                Theme.statCard("Upcoming", String.valueOf(upcoming), "booked patients"),
-                Theme.statCard("Open times", String.valueOf(open), "still available to book"));
+        new Thread(() -> {
+            List<Appointment> list = service.appointmentsForDoctor(doctorId);
+            Platform.runLater(() -> {
+                scheduleTable.getItems().clear();
 
-        List<List<Node>> rows = new ArrayList<>();
-        int shown = 0;
-        for (Appointment a : mine()) {
-            if (!a.getDate().isAfter(now) || shown >= 5) continue;
-            rows.add(patientRow(a));
-            shown++;
-        }
-        VBox page = new VBox(20, head("Your day", "A quick look at what is next."), stats,
-                Theme.text("Next patients", 15, Theme.TEXT, true),
-                Theme.table(new String[]{"When", "Patient", "Reason for visit"}, new double[]{190, 0, 260}, rows, "No upcoming appointments."));
-        return page;
+                LocalDate today = service.now().toLocalDate();
+
+                // find the Monday of this week, then Friday is 4 days later
+                LocalDate monday = today;
+                while (monday.getDayOfWeek() != DayOfWeek.MONDAY) {
+                    monday = monday.minusDays(1);
+                }
+                LocalDate friday = monday.plusDays(4);
+
+                for (Appointment a : list) {
+                    LocalDate day = a.getDate().toLocalDate();
+                    if (view.equals("Today")) {
+                        if (day.equals(today)) {
+                            scheduleTable.getItems().add(a);
+                        }
+                    } else if (view.equals("This week")) {
+                        if (!day.isBefore(monday) && !day.isAfter(friday)) {
+                            scheduleTable.getItems().add(a);
+                        }
+                    } else {
+                        scheduleTable.getItems().add(a);
+                    }
+                }
+                Theme.showStatus(scheduleMessage, scheduleTable.getItems().size() + " appointment(s) shown.");
+            });
+        }).start();
     }
 
-    private List<Node> patientRow(Appointment a) {
-        HBox who = new HBox(10, Theme.avatar(a.getPatient().getName(), 28), Theme.text(a.getPatient().getName(), 13, Theme.TEXT, true));
-        who.setAlignment(Pos.CENTER_LEFT);
-        return Arrays.<Node>asList(
-                Theme.text(Theme.when(a.getDate()), 13, Theme.TEXT, true),
-                who,
-                Theme.text(a.getPatient().getIllness(), 13, Theme.TEXT_2, false));
+    /** A doctor can look at the patient's details for an upcoming appointment. */
+    private void showDetails() {
+        Appointment selected = scheduleTable.getSelectionModel().getSelectedItem();
+
+        if (selected == null) {
+            Theme.showMessage(scheduleMessage, "Please select an appointment first.", false);
+            return;
+        }
+        if (getStatus(selected).equals("Past")) {
+            Theme.showMessage(scheduleMessage, "Patient details are only shown for upcoming appointments.", false);
+            return;
+        }
+
+        Patient p = selected.getPatient();
+        String symptoms = p.getSymptoms();
+        if (symptoms == null || symptoms.trim().isEmpty()) {
+            symptoms = "-";
+        }
+
+        String details = "Name: " + p.getName() + "\n"
+                + "Email: " + p.getEmail() + "\n"
+                + "Phone: " + p.getPhone() + "\n"
+                + "Reason for visit: " + p.getIllness() + "\n"
+                + "Symptoms: " + symptoms + "\n\n"
+                + "Appointment: " + Theme.format(selected.getDate()) + " (" + selected.getLocation() + ")";
+        info("Patient Details", details);
     }
 
-    private Node schedule() {
-        LocalDateTime now = service.now();
-        List<List<Node>> rows = new ArrayList<>();
-        for (Appointment a : mine()) {
-            boolean future = a.getDate().isAfter(now);
-            rows.add(Arrays.<Node>asList(
-                    Theme.text(Theme.when(a.getDate()), 13, Theme.TEXT, true),
-                    new HBox(10, Theme.avatar(a.getPatient().getName(), 28), Theme.text(a.getPatient().getName(), 13, Theme.TEXT, true)),
-                    Theme.text(a.getPatient().getIllness(), 13, Theme.TEXT_2, false),
-                    Theme.text(a.getLocation(), 13, Theme.TEXT_2, false),
-                    Theme.lozenge(future ? "Upcoming" : "Completed", future ? Theme.Tone.GREEN : Theme.Tone.NEUTRAL)));
-        }
-        return new VBox(20, head("Schedule", "Every appointment booked with you."),
-                Theme.table(new String[]{"When", "Patient", "Reason for visit", "Location", "Status"},
-                        new double[]{190, 0, 220, 90, 110}, rows, "No appointments have been booked with you yet."));
+    // ===================== My Availability =====================
+
+    private VBox makeAvailabilityTab() {
+        TableColumn<TimeSlot, String> timeCol = new TableColumn<>("Time slot");
+        timeCol.setCellValueFactory(cell -> new SimpleStringProperty(Theme.format(cell.getValue().getStart())));
+        timeCol.setPrefWidth(200);
+
+        TableColumn<TimeSlot, String> statusCol = new TableColumn<>("Status");
+        statusCol.setCellValueFactory(cell -> {
+            if (cell.getValue().isBooked()) {
+                return new SimpleStringProperty("Booked");
+            }
+            return new SimpleStringProperty("Open");
+        });
+        statusCol.setPrefWidth(120);
+
+        slotTable.getColumns().add(timeCol);
+        slotTable.getColumns().add(statusCol);
+        slotTable.setPlaceholder(new Label("No time slots have been set for you yet."));
+        VBox.setVgrow(slotTable, Priority.ALWAYS);
+
+        Button refreshButton = new Button("Refresh");
+        refreshButton.setOnAction(e -> loadAvailability());
+
+        VBox box = makeTabBox();
+        box.getChildren().addAll(Theme.sectionTitle("My time slots"),
+                new Label("Time slots are set by the receptionist. Ask the front desk to change them."),
+                slotTable, refreshButton);
+        return box;
     }
 
-    private Node availability() {
-        List<List<Node>> rows = new ArrayList<>();
-        for (TimeSlot s : service.allSlots(doctorId)) {
-            rows.add(Arrays.<Node>asList(
-                    Theme.text(Theme.when(s.getStart()), 13, Theme.TEXT, true),
-                    Theme.lozenge(s.isBooked() ? "Booked" : "Open", s.isBooked() ? Theme.Tone.AMBER : Theme.Tone.GREEN)));
-        }
-        return new VBox(20, head("My availability", "Times the front desk has opened for you. Ask reception to change them."),
-                Theme.table(new String[]{"Time slot", "Status"}, new double[]{0, 140}, rows, "No availability has been set yet."));
+    private void loadAvailability() {
+        new Thread(() -> {
+            List<TimeSlot> list = service.allSlots(doctorId);
+            Platform.runLater(() -> slotTable.getItems().setAll(list));
+        }).start();
     }
 }

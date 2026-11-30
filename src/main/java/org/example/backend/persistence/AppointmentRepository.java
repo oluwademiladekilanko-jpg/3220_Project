@@ -16,5 +16,6 @@ public interface AppointmentRepository {
 
     List<Appointment> findByPatient(int patientId);
 
+    List<Appointment> findByDoctor(int doctorId);
     List<Appointment> findAll();
 }

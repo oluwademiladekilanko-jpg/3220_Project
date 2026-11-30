@@ -1,152 +1,90 @@
 package org.example.UI;
 
-import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import javafx.util.Duration;
-import org.example.Objects.Role;
-import org.example.Objects.UIObjects.StyledButton;
-import org.example.Objects.UIObjects.StyledPasswordField;
-import org.example.Objects.UIObjects.StyledTextField;
 import org.example.Objects.UIObjects.Theme;
 import org.example.backend.service.AppContext;
-import org.example.backend.service.SignupService;
 
-/** Account creation: a role switcher on top, with only the fields that role needs below it. */
-public class SignupPage extends StackPane {
-    private final Stage stage;
-    private final SignupService signup = AppContext.get().signup();
-    private Role selected = Role.PATIENT;
-
-    private final StyledTextField name = new StyledTextField("Full name");
-    private final StyledTextField email = new StyledTextField("you@example.com");
-    private final StyledPasswordField password = new StyledPasswordField("Choose a password");
-    private final StyledTextField phone = new StyledTextField("Phone number");
-    private final StyledTextField illness = new StyledTextField("Reason for visiting");
-    private final StyledTextField symptoms = new StyledTextField("Symptoms (optional)");
-    private final StyledTextField specialty = new StyledTextField("e.g. Family medicine");
-    private final StyledTextField emergency = new StyledTextField("Emergency phone number");
-    private final VBox extraFields = new VBox(12);
-    private final Label message = Theme.message();
-    private final StyledButton submit = new StyledButton("Create account");
+/** Patient registration screen. Doctors are registered by the receptionist instead. */
+public class SignupPage extends VBox {
+    private Stage stage;
+    private TextField nameField = new TextField();
+    private TextField emailField = new TextField();
+    private PasswordField passwordField = new PasswordField();
+    private TextField phoneField = new TextField();
+    private TextField illnessField = new TextField();
+    private TextField symptomsField = new TextField();
+    private Button registerButton = new Button("Register");
+    private Label message = new Label();
 
     public SignupPage(Stage stage) {
+        super(15);
         this.stage = stage;
-        setStyle("-fx-background-color: linear-gradient(to bottom right, #101018, #0A0A0B 60%); " + Theme.rootStyle().replace("-fx-background-color: " + Theme.BG + ";", ""));
+        setAlignment(Pos.CENTER);
+        setPadding(new Insets(20));
 
-        submit.setMaxWidth(Double.MAX_VALUE);
-        submit.setOnAction(e -> submit());
+        nameField.setPrefWidth(250);
+        symptomsField.setPromptText("optional");
 
-        Hyperlink back = new Hyperlink("Sign in");
-        back.setStyle("-fx-text-fill: " + Theme.ACCENT_TEXT + "; -fx-font-weight: 600; -fx-padding: 0; -fx-border-color: transparent;");
-        back.setOnAction(e -> stage.getScene().setRoot(new LoginPage(stage)));
-        HBox footer = new HBox(6, Theme.text("Already have an account?", 13, Theme.TEXT_2, false), back);
-        footer.setAlignment(Pos.CENTER);
+        GridPane form = new GridPane();
+        form.setHgap(10);
+        form.setVgap(10);
+        form.setAlignment(Pos.CENTER);
+        form.add(new Label("Full name:"), 0, 0);
+        form.add(nameField, 1, 0);
+        form.add(new Label("Email:"), 0, 1);
+        form.add(emailField, 1, 1);
+        form.add(new Label("Password:"), 0, 2);
+        form.add(passwordField, 1, 2);
+        form.add(new Label("Phone:"), 0, 3);
+        form.add(phoneField, 1, 3);
+        form.add(new Label("Reason for visit:"), 0, 4);
+        form.add(illnessField, 1, 4);
+        form.add(new Label("Symptoms:"), 0, 5);
+        form.add(symptomsField, 1, 5);
 
-        VBox card = Theme.card();
-        card.setSpacing(14);
-        card.setPadding(new Insets(32));
-        card.setMaxWidth(460);
-        card.getChildren().addAll(
-                Theme.brandMark(32, false),
-                new VBox(4, Theme.text("Create your account", 22, Theme.TEXT, true), Theme.subtitle("Choose who you are, then fill in your details")),
-                segmented(),
-                Theme.labeled("Full name", name),
-                Theme.labeled("Email address", email),
-                Theme.labeled("Password", password),
-                Theme.labeled("Phone", phone),
-                extraFields, message, submit, footer);
-        buildExtras();
+        Button backButton = new Button("Back to login");
+        registerButton.setOnAction(e -> register());
+        backButton.setOnAction(e -> stage.getScene().setRoot(new LoginPage(stage)));
 
-        VBox page = new VBox(card);
-        page.setAlignment(Pos.TOP_CENTER);
-        page.setPadding(new Insets(32));
-        ScrollPane scroll = new ScrollPane(page);
-        scroll.setFitToWidth(true);
-        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent; -fx-border-color: transparent;");
-        getChildren().add(scroll);
+        HBox buttons = new HBox(10);
+        buttons.getChildren().addAll(registerButton, backButton);
+        buttons.setAlignment(Pos.CENTER);
+
+        getChildren().addAll(Theme.title("Patient Registration"), form, buttons, message);
     }
 
-    private HBox segmented() {
-        ToggleGroup group = new ToggleGroup();
-        HBox bar = new HBox(4);
-        bar.setPadding(new Insets(4));
-        bar.setStyle("-fx-background-color: #1C1C20; -fx-background-radius: 10;");
-        for (Role r : Role.values()) {
-            String label = r == Role.RECEPTIONIST ? "Reception" : r.getTableName().substring(0, 1).toUpperCase() + r.getTableName().substring(1);
-            ToggleButton b = new ToggleButton(label);
-            b.setToggleGroup(group);
-            b.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(b, Priority.ALWAYS);
-            b.setSelected(r == selected);
-            styleSegment(b);
-            b.selectedProperty().addListener((o, was, is) -> {
-                styleSegment(b);
-                if (is) {
-                    selected = r;
-                    buildExtras();
+    private void register() {
+        String name = nameField.getText();
+        String email = emailField.getText();
+        String password = passwordField.getText();
+        String phone = phoneField.getText();
+        String illness = illnessField.getText();
+        String symptoms = symptomsField.getText();
+
+        registerButton.setDisable(true);
+        Theme.showStatus(message, "Creating account...");
+
+        new Thread(() -> {
+            String result = AppContext.get().signup().signupPatient(name, email, password, phone, illness, symptoms);
+            Platform.runLater(() -> {
+                registerButton.setDisable(false);
+                if (result.equals("success")) {
+                    Theme.info(stage, "Account created", "Your account was created. You can now log in.");
+                    stage.getScene().setRoot(new LoginPage(stage));
+                } else {
+                    Theme.showMessage(message, "Error: " + result, false);
                 }
             });
-            bar.getChildren().add(b);
-        }
-        group.selectedToggleProperty().addListener((o, old, now) -> {
-            if (now == null && old != null) old.setSelected(true);
-        });
-        return bar;
-    }
-
-    private void styleSegment(ToggleButton b) {
-        b.setStyle("-fx-background-radius: 8; -fx-padding: 7 12; -fx-font-size: 13px; -fx-font-weight: 600; -fx-cursor: hand; "
-                + (b.isSelected()
-                ? "-fx-background-color: #2A2A33; -fx-text-fill: " + Theme.TEXT + ";"
-                : "-fx-background-color: transparent; -fx-text-fill: " + Theme.TEXT_2 + ";"));
-    }
-
-    private void buildExtras() {
-        extraFields.getChildren().clear();
-        switch (selected) {
-            case DOCTOR:
-                extraFields.getChildren().addAll(Theme.labeled("Specialty", specialty), Theme.labeled("Emergency phone", emergency));
-                break;
-            case PATIENT:
-                extraFields.getChildren().addAll(Theme.labeled("Reason for visit", illness), Theme.labeled("Symptoms", symptoms));
-                break;
-            default:
-                break;
-        }
-        Theme.hide(message);
-    }
-
-    private void submit() {
-        String result;
-        switch (selected) {
-            case DOCTOR:
-                result = signup.signupDoctor(name.getText(), email.getText(), password.getText(), phone.getText(), specialty.getText(), emergency.getText());
-                break;
-            case RECEPTIONIST:
-                result = signup.signupReceptionist(name.getText(), email.getText(), password.getText(), phone.getText());
-                break;
-            default:
-                result = signup.signupPatient(name.getText(), email.getText(), password.getText(), phone.getText(), illness.getText(), symptoms.getText());
-        }
-        if ("success".equals(result)) {
-            Theme.flash(message, "Account created. Taking you to sign in...", Theme.Tone.GREEN);
-            submit.setDisable(true);
-            PauseTransition pause = new PauseTransition(Duration.seconds(1.2));
-            pause.setOnFinished(e -> stage.getScene().setRoot(new LoginPage(stage)));
-            pause.play();
-        } else {
-            Theme.flash(message, result.substring(0, 1).toUpperCase() + result.substring(1) + ".", Theme.Tone.RED);
-        }
+        }).start();
     }
 }

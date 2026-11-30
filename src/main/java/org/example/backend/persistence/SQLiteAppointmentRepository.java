@@ -74,6 +74,11 @@ public class SQLiteAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public List<Appointment> findByDoctor(int doctorId) {
+        return query(BASE_SELECT + "WHERE a.d_id = ? ORDER BY a.date", doctorId);
+    }
+
+    @Override
     public List<Appointment> findAll() {
         return query(BASE_SELECT + "ORDER BY a.date");
     }

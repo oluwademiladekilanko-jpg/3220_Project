@@ -1,211 +1,435 @@
 package org.example.UI;
 
+import javafx.application.Platform;
+import javafx.beans.property.SimpleStringProperty;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
-import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import javafx.util.StringConverter;
 import org.example.Objects.Appointment;
 import org.example.Objects.Doctor;
 import org.example.Objects.TimeSlot;
 import org.example.Objects.UIObjects.GlobalPageStandard;
-import org.example.Objects.UIObjects.StyledButton;
-import org.example.Objects.UIObjects.StyledTextField;
 import org.example.Objects.UIObjects.Theme;
 import org.example.backend.Session;
 import org.example.backend.service.AppContext;
 import org.example.backend.service.AppointmentService;
+import org.example.backend.service.SessionContext;
+import org.example.backend.service.SignupService;
+import org.example.backend.service.SlotRules;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
-/** Reception workspace: clinic overview, every appointment (with cancellation), and per-doctor availability. */
+/** Receptionist home page with 3 tabs: All Appointments, Doctor Availability and Register User. */
 public class ReceptionistPageHome extends GlobalPageStandard {
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("H:mm");
+    private AppointmentService service = AppContext.get().appointments();
+    private SignupService signup = AppContext.get().signup();
 
-    private final AppointmentService service = AppContext.get().appointments();
+    // All Appointments tab
+    private TableView<Appointment> appointmentTable = new TableView<>();
+    private Label appointmentMessage = new Label();
 
-    private Doctor selectedDoctor;
-    private String notice;
-    private Theme.Tone noticeTone = Theme.Tone.GREEN;
+    // Doctor Availability tab
+    private ComboBox<String> doctorBox = new ComboBox<>();
+    private List<Doctor> doctors = new ArrayList<>(); // same order as the names shown in doctorBox
+    private DatePicker datePicker = new DatePicker();
+    private ComboBox<LocalTime> timeBox = new ComboBox<>();
+    private TableView<TimeSlot> slotTable = new TableView<>();
+    private Label slotMessage = new Label();
+
+    // Register User tab
+    private ComboBox<String> typeBox = new ComboBox<>();
+    private TextField nameField = new TextField();
+    private TextField emailField = new TextField();
+    private PasswordField passwordField = new PasswordField();
+    private TextField phoneField = new TextField();
+    private Label extraLabel1 = new Label();
+    private TextField extraField1 = new TextField();
+    private Label extraLabel2 = new Label();
+    private TextField extraField2 = new TextField();
+    private Label registerMessage = new Label();
 
     public ReceptionistPageHome(Stage stage) {
         super(stage, "receptionist");
-        addNav("Overview", this::overview);
-        addNav("Appointments", this::appointments);
-        addNav("Availability", this::availability);
-        openNav(0);
-    }
 
-    private VBox head(String title, String subtitle) {
-        return new VBox(4, Theme.title(title), Theme.subtitle(subtitle));
-    }
+        Tab appointmentsTab = addTab("All Appointments", makeAppointmentsTab());
+        Tab availabilityTab = addTab("Doctor Availability", makeAvailabilityTab());
+        addTab("Register User", makeRegisterTab());
 
-    private Label banner() {
-        Label message = Theme.message();
-        if (notice != null) {
-            Theme.flash(message, notice, noticeTone);
-            notice = null;
-        }
-        return message;
-    }
-
-    // ---------- Overview ----------
-    private Node overview() {
-        LocalDateTime now = service.now();
-        List<Appointment> all = service.allAppointments();
-        int today = 0;
-        int upcoming = 0;
-        for (Appointment a : all) {
-            if (a.getDate().toLocalDate().equals(now.toLocalDate())) today++;
-            if (a.getDate().isAfter(now)) upcoming++;
-        }
-        HBox stats = new HBox(16,
-                Theme.statCard("Today", String.valueOf(today), "appointments"),
-                Theme.statCard("Upcoming", String.valueOf(upcoming), "across the clinic"),
-                Theme.statCard("Doctors", String.valueOf(service.doctors(null).size()), "on the roster"));
-
-        StyledButton manage = new StyledButton("Manage availability");
-        manage.setOnAction(e -> openNav(2));
-        VBox cta = Theme.card();
-        cta.getChildren().addAll(Theme.text("Keep the schedule full", 15, Theme.TEXT, true),
-                Theme.subtitle("Open time slots for a doctor so patients can book them."), manage);
-        return new VBox(20, head("Front desk", "The clinic at a glance."), stats, cta);
-    }
-
-    // ---------- Appointments ----------
-    private Node appointments() {
-        LocalDateTime now = service.now();
-        List<List<Node>> rows = new ArrayList<>();
-        for (Appointment a : service.allAppointments()) {
-            boolean future = a.getDate().isAfter(now);
-            StyledButton cancel = new StyledButton("Cancel", StyledButton.Kind.DANGER);
-            cancel.setOnAction(e -> {
-                if (!confirm("Cancel " + a.getPatient().getName() + "'s appointment on " + Theme.when(a.getDate()) + "?")) return;
-                boolean ok = service.cancel(a.getId(), Session.current());
-                notice = ok ? "Appointment cancelled." : "That appointment could not be cancelled.";
-                noticeTone = ok ? Theme.Tone.GREEN : Theme.Tone.RED;
-                refresh();
-            });
-            HBox who = new HBox(10, Theme.avatar(a.getPatient().getName(), 28), Theme.text(a.getPatient().getName(), 13, Theme.TEXT, true));
-            who.setAlignment(Pos.CENTER_LEFT);
-            rows.add(Arrays.<Node>asList(
-                    Theme.text(Theme.when(a.getDate()), 13, Theme.TEXT, true),
-                    who,
-                    Theme.text(a.getDoctor().getName(), 13, Theme.TEXT, false),
-                    Theme.lozenge(future ? "Upcoming" : "Completed", future ? Theme.Tone.GREEN : Theme.Tone.NEUTRAL),
-                    future ? (Node) cancel : new Label("")));
-        }
-        return new VBox(20, head("Appointments", "Every booking in the clinic."), banner(),
-                Theme.table(new String[]{"When", "Patient", "Doctor", "Status", ""},
-                        new double[]{190, 0, 180, 110, 90}, rows, "No appointments have been booked yet."));
-    }
-
-    // ---------- Availability ----------
-    private Node availability() {
-        VBox page = new VBox(20, head("Availability", "Open or remove time slots for a doctor."), banner());
-
-        ComboBox<Doctor> picker = new ComboBox<>();
-        picker.getItems().addAll(service.doctors(null));
-        picker.setConverter(new StringConverter<Doctor>() {
-            @Override
-            public String toString(Doctor d) {
-                return d == null ? "" : d.getName() + "  -  " + d.getField();
-            }
-
-            @Override
-            public Doctor fromString(String s) {
-                return null;
-            }
+        appointmentsTab.setOnSelectionChanged(e -> {
+            if (appointmentsTab.isSelected()) loadAppointments();
         });
-        if (selectedDoctor != null) {
-            for (Doctor d : picker.getItems()) {
-                if (d.getId() == selectedDoctor.getId()) picker.setValue(d);
-            }
-        }
-        Theme.styleInput(picker);
-        picker.setPrefWidth(320);
-        picker.setPromptText("Choose a doctor");
-        picker.setOnAction(e -> {
-            selectedDoctor = picker.getValue();
-            refresh();
+        availabilityTab.setOnSelectionChanged(e -> {
+            if (availabilityTab.isSelected()) loadDoctors();
         });
-        page.getChildren().add(Theme.labeled("Doctor", picker));
 
-        if (selectedDoctor == null) {
-            VBox hint = Theme.card();
-            hint.getChildren().add(Theme.emptyState("Choose a doctor to see and edit their time slots."));
-            page.getChildren().add(hint);
-            return page;
+        loadAppointments();
+    }
+
+    // ===================== All Appointments =====================
+
+    private VBox makeAppointmentsTab() {
+        TableColumn<Appointment, String> dateCol = new TableColumn<>("Date / Time");
+        dateCol.setCellValueFactory(cell -> new SimpleStringProperty(Theme.format(cell.getValue().getDate())));
+        dateCol.setPrefWidth(150);
+
+        TableColumn<Appointment, String> patientCol = new TableColumn<>("Patient");
+        patientCol.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().getPatient().getName()));
+        patientCol.setPrefWidth(160);
+
+        TableColumn<Appointment, String> doctorCol = new TableColumn<>("Doctor");
+        doctorCol.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().getDoctor().getName()));
+        doctorCol.setPrefWidth(160);
+
+        TableColumn<Appointment, String> fieldCol = new TableColumn<>("Specialty");
+        fieldCol.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().getDoctor().getField()));
+        fieldCol.setPrefWidth(140);
+
+        TableColumn<Appointment, String> statusCol = new TableColumn<>("Status");
+        statusCol.setCellValueFactory(cell -> new SimpleStringProperty(getStatus(cell.getValue())));
+        statusCol.setPrefWidth(100);
+
+        appointmentTable.getColumns().add(dateCol);
+        appointmentTable.getColumns().add(patientCol);
+        appointmentTable.getColumns().add(doctorCol);
+        appointmentTable.getColumns().add(fieldCol);
+        appointmentTable.getColumns().add(statusCol);
+        appointmentTable.setPlaceholder(new Label("No appointments have been booked yet."));
+        VBox.setVgrow(appointmentTable, Priority.ALWAYS);
+
+        Button cancelButton = new Button("Cancel Selected Appointment");
+        Button refreshButton = new Button("Refresh");
+        cancelButton.setOnAction(e -> cancelSelected());
+        refreshButton.setOnAction(e -> loadAppointments());
+
+        HBox buttons = new HBox(10);
+        buttons.getChildren().addAll(cancelButton, refreshButton);
+
+        VBox box = makeTabBox();
+        box.getChildren().addAll(Theme.sectionTitle("All appointments in the clinic"), appointmentTable, buttons, appointmentMessage);
+        return box;
+    }
+
+    private String getStatus(Appointment a) {
+        if (a.getDate().isAfter(service.now())) {
+            return "Upcoming";
+        }
+        return "Past";
+    }
+
+    private void loadAppointments() {
+        new Thread(() -> {
+            List<Appointment> list = service.allAppointments();
+            Platform.runLater(() -> appointmentTable.getItems().setAll(list));
+        }).start();
+    }
+
+    /** The receptionist can cancel (override) any booking. */
+    private void cancelSelected() {
+        Appointment selected = appointmentTable.getSelectionModel().getSelectedItem();
+
+        if (selected == null) {
+            Theme.showMessage(appointmentMessage, "Please select an appointment first.", false);
+            return;
+        }
+        if (!confirm("Cancel " + selected.getPatient().getName() + "'s appointment on "
+                + Theme.format(selected.getDate()) + "?")) {
+            return;
         }
 
-        final int doctorId = selectedDoctor.getId();
-        DatePicker date = new DatePicker();
-        date.setPromptText("Date");
-        Theme.styleInput(date);
-        StyledTextField time = new StyledTextField("Time, e.g. 09:30");
-        time.setPrefWidth(150);
-        StyledButton add = new StyledButton("Add slot");
-        Label addMessage = Theme.message();
-        add.setOnAction(e -> {
-            LocalDate d = date.getValue();
-            if (d == null || time.getText() == null || time.getText().trim().isEmpty()) {
-                Theme.flash(addMessage, "Choose a date and enter a time.", Theme.Tone.RED);
-                return;
-            }
-            try {
-                LocalDateTime slot = LocalDateTime.of(d, LocalTime.parse(time.getText().trim(), CLOCK));
-                if (!slot.isAfter(service.now())) {
-                    Theme.flash(addMessage, "Pick a time in the future.", Theme.Tone.RED);
-                    return;
+        SessionContext user = Session.current();
+        new Thread(() -> {
+            boolean cancelled = service.cancel(selected.getId(), user);
+            Platform.runLater(() -> {
+                if (cancelled) {
+                    Theme.showMessage(appointmentMessage, "Appointment cancelled.", true);
+                } else {
+                    Theme.showMessage(appointmentMessage, "The appointment could not be cancelled.", false);
                 }
-                boolean ok = service.addSlot(Session.current(), doctorId, slot);
-                notice = ok ? "Slot added for " + Theme.when(slot) + "." : "You are not allowed to change availability.";
-                noticeTone = ok ? Theme.Tone.GREEN : Theme.Tone.RED;
-                refresh();
-            } catch (DateTimeParseException ex) {
-                Theme.flash(addMessage, "Enter the time as hours and minutes, like 09:30.", Theme.Tone.RED);
-            }
-        });
-        HBox form = new HBox(12, Theme.labeled("Date", date), Theme.labeled("Time", time), add);
-        form.setAlignment(Pos.BOTTOM_LEFT);
-        VBox formCard = Theme.card();
-        formCard.setPadding(new Insets(20));
-        formCard.getChildren().addAll(Theme.text("Add a time slot", 15, Theme.TEXT, true), form, addMessage);
-        page.getChildren().add(formCard);
+                loadAppointments();
+            });
+        }).start();
+    }
 
-        List<List<Node>> rows = new ArrayList<>();
-        for (TimeSlot s : service.allSlots(doctorId)) {
-            Node action = new Label("");
-            if (!s.isBooked()) {
-                StyledButton remove = new StyledButton("Remove", StyledButton.Kind.DANGER);
-                remove.setOnAction(e -> {
-                    if (!confirm("Remove the slot on " + Theme.when(s.getStart()) + "?")) return;
-                    boolean ok = service.removeSlot(Session.current(), doctorId, s.getStart());
-                    notice = ok ? "Slot removed." : "You are not allowed to change availability.";
-                    noticeTone = ok ? Theme.Tone.GREEN : Theme.Tone.RED;
-                    refresh();
-                });
-                action = remove;
+    // ===================== Doctor Availability =====================
+
+    private VBox makeAvailabilityTab() {
+        doctorBox.setPromptText("Choose a doctor");
+        doctorBox.setPrefWidth(250);
+        doctorBox.setOnAction(e -> loadSlots());
+
+        datePicker.setPromptText("Date");
+        datePicker.setEditable(false);
+
+        timeBox.getItems().addAll(SlotRules.dayStartTimes()); // 08:00, 08:30 ... 15:30
+        timeBox.setPromptText("Time");
+
+        Button addSlotButton = new Button("Add Slot");
+        Button addDayButton = new Button("Add Full Day");
+        Button removeButton = new Button("Remove Selected Slot");
+        addSlotButton.setOnAction(e -> addSlot());
+        addDayButton.setOnAction(e -> addDay());
+        removeButton.setOnAction(e -> removeSelected());
+
+        TableColumn<TimeSlot, String> timeCol = new TableColumn<>("Time slot");
+        timeCol.setCellValueFactory(cell -> new SimpleStringProperty(Theme.format(cell.getValue().getStart())));
+        timeCol.setPrefWidth(200);
+
+        TableColumn<TimeSlot, String> statusCol = new TableColumn<>("Status");
+        statusCol.setCellValueFactory(cell -> {
+            if (cell.getValue().isBooked()) {
+                return new SimpleStringProperty("Booked");
             }
-            rows.add(Arrays.<Node>asList(
-                    Theme.text(Theme.when(s.getStart()), 13, Theme.TEXT, true),
-                    Theme.lozenge(s.isBooked() ? "Booked" : "Open", s.isBooked() ? Theme.Tone.AMBER : Theme.Tone.GREEN),
-                    action));
+            return new SimpleStringProperty("Open");
+        });
+        statusCol.setPrefWidth(120);
+
+        slotTable.getColumns().add(timeCol);
+        slotTable.getColumns().add(statusCol);
+        slotTable.setPlaceholder(new Label("No time slots for this doctor."));
+        VBox.setVgrow(slotTable, Priority.ALWAYS);
+
+        HBox doctorRow = new HBox(10);
+        doctorRow.getChildren().addAll(new Label("Doctor:"), doctorBox);
+
+        HBox addRow = new HBox(10);
+        addRow.getChildren().addAll(new Label("Date:"), datePicker, new Label("Time:"), timeBox, addSlotButton, addDayButton);
+
+        VBox box = makeTabBox();
+        box.getChildren().addAll(doctorRow, addRow,
+                new Label("Slots are 30 minutes, Monday to Friday, 8:00 to 16:00."),
+                slotTable, removeButton, slotMessage);
+        return box;
+    }
+
+    /** Returns the doctor picked in the combo box, or null if none is picked. */
+    private Doctor getSelectedDoctor() {
+        int index = doctorBox.getSelectionModel().getSelectedIndex();
+        if (index < 0 || index >= doctors.size()) {
+            return null;
         }
-        page.getChildren().add(Theme.table(new String[]{"Time slot", "Status", ""}, new double[]{0, 120, 100}, rows,
-                "This doctor has no time slots yet."));
-        return page;
+        return doctors.get(index);
+    }
+
+    private void loadDoctors() {
+        new Thread(() -> {
+            List<Doctor> list = service.doctors(null);
+            Platform.runLater(() -> {
+                doctors.clear();
+                doctors.addAll(list);
+                doctorBox.getItems().clear();
+                for (Doctor d : doctors) {
+                    doctorBox.getItems().add(d.getName() + " (" + d.getField() + ")");
+                }
+                slotTable.getItems().clear();
+            });
+        }).start();
+    }
+
+    private void loadSlots() {
+        Doctor doctor = getSelectedDoctor();
+        if (doctor == null) {
+            return;
+        }
+
+        new Thread(() -> {
+            List<TimeSlot> list = service.allSlots(doctor.getId());
+            Platform.runLater(() -> slotTable.getItems().setAll(list));
+        }).start();
+    }
+
+    private void addSlot() {
+        Doctor doctor = getSelectedDoctor();
+        LocalDate date = datePicker.getValue();
+        LocalTime time = timeBox.getValue();
+
+        if (doctor == null || date == null || time == null) {
+            Theme.showMessage(slotMessage, "Please choose a doctor, a date and a time.", false);
+            return;
+        }
+
+        LocalDateTime slot = LocalDateTime.of(date, time);
+        if (!slot.isAfter(service.now())) {
+            Theme.showMessage(slotMessage, "Please choose a time in the future.", false);
+            return;
+        }
+        if (!SlotRules.isValid(slot)) {
+            Theme.showMessage(slotMessage, "The clinic is open Monday to Friday, 8:00 to 16:00.", false);
+            return;
+        }
+
+        SessionContext user = Session.current();
+        new Thread(() -> {
+            boolean added = service.addSlot(user, doctor.getId(), slot);
+            Platform.runLater(() -> {
+                if (added) {
+                    Theme.showMessage(slotMessage, "Slot added: " + Theme.format(slot), true);
+                } else {
+                    Theme.showMessage(slotMessage, "The slot could not be added.", false);
+                }
+                loadSlots();
+            });
+        }).start();
+    }
+
+    private void addDay() {
+        Doctor doctor = getSelectedDoctor();
+        LocalDate date = datePicker.getValue();
+
+        if (doctor == null || date == null) {
+            Theme.showMessage(slotMessage, "Please choose a doctor and a date.", false);
+            return;
+        }
+
+        SessionContext user = Session.current();
+        new Thread(() -> {
+            int count = service.addDay(user, doctor.getId(), date);
+            Platform.runLater(() -> {
+                if (count > 0) {
+                    Theme.showMessage(slotMessage, count + " slots added on " + date + ".", true);
+                } else if (count == 0) {
+                    Theme.showMessage(slotMessage, "No slots could be added on " + date + " (weekend or already past).", false);
+                } else {
+                    Theme.showMessage(slotMessage, "You are not allowed to change availability.", false);
+                }
+                loadSlots();
+            });
+        }).start();
+    }
+
+    private void removeSelected() {
+        Doctor doctor = getSelectedDoctor();
+        TimeSlot selected = slotTable.getSelectionModel().getSelectedItem();
+
+        if (doctor == null || selected == null) {
+            Theme.showMessage(slotMessage, "Please select a slot first.", false);
+            return;
+        }
+        if (selected.isBooked()) {
+            Theme.showMessage(slotMessage, "This slot is booked. Cancel the appointment first.", false);
+            return;
+        }
+        if (!confirm("Remove the slot on " + Theme.format(selected.getStart()) + "?")) {
+            return;
+        }
+
+        SessionContext user = Session.current();
+        new Thread(() -> {
+            boolean removed = service.removeSlot(user, doctor.getId(), selected.getStart());
+            Platform.runLater(() -> {
+                if (removed) {
+                    Theme.showMessage(slotMessage, "Slot removed.", true);
+                } else {
+                    Theme.showMessage(slotMessage, "You are not allowed to change availability.", false);
+                }
+                loadSlots();
+            });
+        }).start();
+    }
+
+    // ===================== Register User =====================
+
+    private VBox makeRegisterTab() {
+        typeBox.getItems().addAll("Patient", "Doctor");
+        typeBox.setValue("Patient");
+        typeBox.setOnAction(e -> updateExtraFields());
+        updateExtraFields();
+
+        nameField.setPrefWidth(250);
+
+        GridPane form = new GridPane();
+        form.setHgap(10);
+        form.setVgap(10);
+        form.setPadding(new Insets(10, 0, 10, 0));
+        form.add(new Label("User type:"), 0, 0);
+        form.add(typeBox, 1, 0);
+        form.add(new Label("Full name:"), 0, 1);
+        form.add(nameField, 1, 1);
+        form.add(new Label("Email:"), 0, 2);
+        form.add(emailField, 1, 2);
+        form.add(new Label("Password:"), 0, 3);
+        form.add(passwordField, 1, 3);
+        form.add(new Label("Phone:"), 0, 4);
+        form.add(phoneField, 1, 4);
+        form.add(extraLabel1, 0, 5);
+        form.add(extraField1, 1, 5);
+        form.add(extraLabel2, 0, 6);
+        form.add(extraField2, 1, 6);
+
+        Button registerButton = new Button("Register");
+        registerButton.setOnAction(e -> register());
+
+        VBox box = makeTabBox();
+        box.getChildren().addAll(Theme.sectionTitle("Register a new patient or doctor"),
+                new Label("Doctor emails must end in @doctor.ca."), form, registerButton, registerMessage);
+        return box;
+    }
+
+    /** Patients and doctors need different information, so the last two fields change. */
+    private void updateExtraFields() {
+        if (typeBox.getValue().equals("Doctor")) {
+            extraLabel1.setText("Specialty:");
+            extraLabel2.setText("Emergency phone:");
+            extraField2.setPromptText("");
+        } else {
+            extraLabel1.setText("Reason for visit:");
+            extraLabel2.setText("Symptoms:");
+            extraField2.setPromptText("optional");
+        }
+        extraField1.clear();
+        extraField2.clear();
+        registerMessage.setText("");
+    }
+
+    private void register() {
+        boolean isDoctor = typeBox.getValue().equals("Doctor");
+        String name = nameField.getText();
+        String email = emailField.getText();
+        String password = passwordField.getText();
+        String phone = phoneField.getText();
+        String extra1 = extraField1.getText();
+        String extra2 = extraField2.getText();
+
+        Theme.showStatus(registerMessage, "Registering...");
+        new Thread(() -> {
+            String result;
+            if (isDoctor) {
+                result = signup.signupDoctor(name, email, password, phone, extra1, extra2);
+            } else {
+                result = signup.signupPatient(name, email, password, phone, extra1, extra2);
+            }
+            Platform.runLater(() -> {
+                if (result.equals("success")) {
+                    if (isDoctor) {
+                        Theme.showMessage(registerMessage, "Doctor registered.", true);
+                    } else {
+                        Theme.showMessage(registerMessage, "Patient registered.", true);
+                    }
+                    nameField.clear();
+                    emailField.clear();
+                    passwordField.clear();
+                    phoneField.clear();
+                    extraField1.clear();
+                    extraField2.clear();
+                } else {
+                    Theme.showMessage(registerMessage, "Error: " + result, false);
+                }
+            });
+        }).start();
     }
 }

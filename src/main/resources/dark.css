@@ -1,31 +1,193 @@
-/* Dark styling for the parts JavaFX draws outside our own panes: dropdown lists, date picker, dialogs, scroll bars. */
-.combo-box .list-cell { -fx-text-fill: #EDEDEF; -fx-background-color: transparent; }
-.combo-box-popup .list-view { -fx-background-color: #111113; -fx-border-color: #26262B; }
-.combo-box-popup .list-view .list-cell { -fx-background-color: #111113; -fx-text-fill: #EDEDEF; }
-.combo-box-popup .list-view .list-cell:hover,
-.combo-box-popup .list-view .list-cell:filled:selected { -fx-background-color: #1B1B33; -fx-text-fill: #EDEDEF; }
-.combo-box-base .arrow, .date-picker .arrow-button .arrow { -fx-background-color: #A1A1AA; }
-.combo-box-base .arrow-button, .date-picker .arrow-button { -fx-background-color: transparent; }
-.date-picker .text-field { -fx-text-fill: #EDEDEF; -fx-background-color: transparent; -fx-prompt-text-fill: #71717A; }
-.date-picker-popup { -fx-background-color: #111113; -fx-border-color: #26262B; }
-.date-picker-popup .month-year-pane { -fx-background-color: #16161A; }
-.date-picker-popup .label { -fx-text-fill: #EDEDEF; }
-.date-picker-popup .spinner .button { -fx-background-color: transparent; }
-.date-picker-popup .spinner .button .left-arrow, .date-picker-popup .spinner .button .right-arrow { -fx-background-color: #A1A1AA; }
-.date-picker-popup .day-name-cell, .date-picker-popup .week-number-cell { -fx-text-fill: #71717A; -fx-background-color: #111113; }
-.date-picker-popup .day-cell { -fx-background-color: #111113; -fx-text-fill: #EDEDEF; }
-.date-picker-popup .day-cell:hover { -fx-background-color: #1B1B33; }
-.date-picker-popup .day-cell:selected { -fx-background-color: #5B5BD6; -fx-text-fill: white; }
-.date-picker-popup .day-cell:today { -fx-border-color: #5B5BD6; }
-.date-picker-popup .day-cell:disabled, .date-picker-popup .day-cell:other-month { -fx-text-fill: #52525B; }
-.dialog-pane { -fx-background-color: #111113; }
-.dialog-pane .content.label, .dialog-pane .label { -fx-text-fill: #EDEDEF; }
-.dialog-pane .button-bar .container { -fx-background-color: #111113; }
-.dialog-pane .button { -fx-background-color: #5B5BD6; -fx-text-fill: white; -fx-background-radius: 8; -fx-cursor: hand; }
-.dialog-pane .button:hover { -fx-background-color: #6B6BE3; }
-.scroll-pane, .scroll-pane > .viewport { -fx-background-color: #0A0A0B; }
-.scroll-bar { -fx-background-color: transparent; }
-.scroll-bar .thumb { -fx-background-color: #2E2E35; -fx-background-radius: 6; }
-.scroll-bar .track { -fx-background-color: transparent; }
-.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-padding: 0; -fx-background-color: transparent; }
-.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-shape: ""; }
+/* Simple black theme for the whole app.
+   Black background, white text, flat grey buttons and plain white borders. */
+
+/* ---------- base colours (also used by pop-ups and dialogs) ---------- */
+.root,
+.dialog-pane,
+.combo-box-popup,
+.date-picker-popup,
+.context-menu {
+    -fx-base: #333333;
+    -fx-background: #000000;
+    -fx-control-inner-background: #000000;
+    -fx-control-inner-background-alt: #000000;
+    -fx-accent: #555555;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+    -fx-selection-bar-non-focused: #555555;
+}
+
+.root {
+    -fx-background-color: #000000;
+    -fx-font-family: "Arial";
+    -fx-font-size: 12px;
+}
+
+/* ---------- text ---------- */
+.label {
+    -fx-text-fill: #ffffff;
+}
+
+.title {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+/* ---------- buttons ---------- */
+.button {
+    -fx-background-color: #333333;
+    -fx-text-fill: #ffffff;
+    -fx-border-color: #ffffff;
+    -fx-border-width: 1;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-background-insets: 0;
+    -fx-padding: 4 10 4 10;
+}
+
+.button:hover {
+    -fx-background-color: #555555;
+}
+
+.button:pressed {
+    -fx-background-color: #222222;
+}
+
+/* ---------- text boxes ---------- */
+.text-field,
+.password-field {
+    -fx-background-color: #000000;
+    -fx-text-fill: #ffffff;
+    -fx-prompt-text-fill: #888888;
+    -fx-border-color: #ffffff;
+    -fx-border-width: 1;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-background-insets: 0;
+    -fx-highlight-fill: #555555;
+}
+
+/* ---------- drop-down lists and date picker ---------- */
+.combo-box,
+.date-picker {
+    -fx-background-color: #000000;
+    -fx-border-color: #ffffff;
+    -fx-border-width: 1;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-background-insets: 0;
+}
+
+.combo-box .list-cell {
+    -fx-text-fill: #ffffff;
+    -fx-background-color: #000000;
+}
+
+.combo-box .arrow-button,
+.date-picker .arrow-button {
+    -fx-background-color: #000000;
+    -fx-background-radius: 0;
+}
+
+.combo-box .arrow,
+.date-picker .arrow {
+    -fx-background-color: #ffffff;
+}
+
+.date-picker .text-field {
+    -fx-border-width: 0;
+}
+
+/* ---------- tabs ---------- */
+.tab-pane .tab-header-area .tab-header-background {
+    -fx-background-color: #000000;
+}
+
+.tab-pane .tab {
+    -fx-background-color: #333333;
+    -fx-background-radius: 0;
+    -fx-background-insets: 0;
+    -fx-border-color: #ffffff;
+    -fx-border-width: 1 1 0 1;
+    -fx-padding: 3 10 3 10;
+}
+
+.tab-pane .tab:selected {
+    -fx-background-color: #000000;
+}
+
+.tab-pane .tab .tab-label {
+    -fx-text-fill: #ffffff;
+}
+
+.tab-pane .tab:selected .focus-indicator {
+    -fx-border-color: transparent;
+}
+
+/* ---------- tables and lists ---------- */
+.table-view,
+.list-view {
+    -fx-background-color: #000000;
+    -fx-border-color: #ffffff;
+    -fx-border-width: 1;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.table-view .column-header,
+.table-view .column-header-background,
+.table-view .filler {
+    -fx-background-color: #333333;
+}
+
+.table-view .column-header {
+    -fx-border-color: #ffffff;
+    -fx-border-width: 0 1 1 0;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.table-row-cell,
+.list-cell {
+    -fx-background-color: #000000;
+    -fx-text-fill: #ffffff;
+    -fx-table-cell-border-color: #444444;
+}
+
+.table-row-cell:selected,
+.list-cell:filled:selected {
+    -fx-background-color: #555555;
+}
+
+.table-cell {
+    -fx-text-fill: #ffffff;
+}
+
+.table-view .placeholder .label,
+.list-view .placeholder .label {
+    -fx-text-fill: #aaaaaa;
+}
+
+/* ---------- top bar of the home pages ---------- */
+.top-bar {
+    -fx-background-color: #000000;
+    -fx-border-color: #ffffff;
+    -fx-border-width: 0 0 1 0;
+}
+
+/* ---------- pop-up dialogs ---------- */
+.dialog-pane {
+    -fx-background-color: #000000;
+}
+
+.dialog-pane > .content.label {
+    -fx-text-fill: #ffffff;
+}
